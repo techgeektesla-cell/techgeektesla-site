@@ -11,12 +11,12 @@
 
 [[redirects]]
   from = "/fsd_referral"
-  to = "https://www.tesla.com/get-app/referral?code=scott772523"
+  to = "https://www.tesla.com/get-app/referral?code=stanley72750"
   status = 302
   force = true
 
 [[redirects]]
   from = "/fsd_referral/"
-  to = "https://www.tesla.com/get-app/referral?code=scott772523"
+  to = "https://www.tesla.com/get-app/referral?code=stanley72750"
   status = 302
   force = true
