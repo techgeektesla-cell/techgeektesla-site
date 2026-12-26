@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="TG Prompter">
   <meta name="theme-color" content="#07090E">
   <title>TechGeek Teleprompter</title>
+  <!-- tg-teleprompter-rewind-v2: red reading guide removed; scroll-up rewinds spoken words to unread -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307090E'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23E31937'/%3E%3C/svg%3E">
   <style>
     :root {
@@ -280,43 +281,6 @@
 
     #prompter-view.active {
       display: flex;
-    }
-
-    /* Upper-third Eye-Line Guide */
-    .eye-line-guide {
-      position: fixed;
-      top: 30%;
-      left: 0;
-      right: 0;
-      height: 0;
-      pointer-events: none;
-      z-index: 60;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .eye-line-guide::before,
-    .eye-line-guide::after {
-      content: "";
-      display: block;
-      width: 18px;
-      height: 3px;
-      background: var(--accent);
-      border-radius: 2px;
-      opacity: 0.85;
-      box-shadow: 0 0 8px rgba(227, 25, 55, 0.7);
-    }
-
-    .eye-line-band {
-      position: fixed;
-      top: 30%;
-      left: 0;
-      right: 0;
-      height: 1px;
-      background: linear-gradient(90deg, rgba(227,25,55,0.35) 0%, rgba(227,25,55,0.06) 15%, rgba(227,25,55,0.06) 85%, rgba(227,25,55,0.35) 100%);
-      pointer-events: none;
-      z-index: 55;
     }
 
     /* Top HUD */
@@ -714,9 +678,6 @@
 
   <!-- ================= FULL-SCREEN PROMPTER VIEW ================= -->
   <section id="prompter-view" aria-label="Teleprompter">
-    <div class="eye-line-band" aria-hidden="true"></div>
-    <div class="eye-line-guide" aria-hidden="true"></div>
-
     <div class="top-hud" id="top-hud">
       <div class="hud-left">
         <button type="button" id="status-pill" class="status-pill" title="Tap to reconnect microphone">
@@ -826,6 +787,22 @@
       let currentScrollTop = 0;
       let isUserTouching = false;
       let touchResumeTimer = null;
+      let fingerDown = false;
+      let userScrollHold = false;
+      let userScrollHoldTimer = null;
+      let userIntentPending = false;
+      let programmaticScrollTop = null;
+      let programmaticScrollAt = 0;
+      let lastObservedScrollTop = 0;
+
+      let rewindEpoch = 0;
+      let staleGuardActive = false;
+      let baselineResultCount = 0;
+      let baselineLatestTranscript = '';
+      let baselineLatestFinal = false;
+      let lastSeenResultCount = 0;
+      let lastSeenLatestTranscript = '';
+      let lastSeenLatestFinal = false;
 
       /* ================= DOM REFS ================= */
       const setupView = document.getElementById('setup-view');
@@ -1123,15 +1100,72 @@
 
         if (snapScroll && words.length > 0) {
           const target = computeTargetScrollTop();
-          currentScrollTop = target;
-          scrollViewport.scrollTop = target;
+          writeScrollTop(target);
         }
+      }
+
+      function flushSpeechAfterRewind() {
+        rewindEpoch += 1;
+        staleGuardActive = lastSeenResultCount > 0;
+        baselineResultCount = lastSeenResultCount;
+        baselineLatestTranscript = lastSeenLatestTranscript;
+        baselineLatestFinal = lastSeenLatestFinal;
+        lastMatchedTail = '';
+        lastTranscriptSignature = '';
       }
 
       function jumpToWord(index) {
         cursorIndex = Math.max(0, Math.min(words.length - 1, index));
-        lastMatchedTail = '';
+        flushSpeechAfterRewind();
         applyCursorHighlight(false);
+      }
+
+      function wordIndexAtReadingAnchor() {
+        if (!words.length) return 0;
+        const viewRect = scrollViewport.getBoundingClientRect();
+        const anchorY = viewRect.top + scrollViewport.clientHeight * 0.30;
+        let best = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < words.length; i++) {
+          const rect = words[i].el.getBoundingClientRect();
+          const mid = rect.top + rect.height * 0.5;
+          const dist = Math.abs(mid - anchorY);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = i;
+          }
+        }
+        return best;
+      }
+
+      function rewindToReadingAnchorIfEarlier() {
+        if (!words.length) return;
+        const anchor = wordIndexAtReadingAnchor();
+        if (anchor < cursorIndex) {
+          cursorIndex = anchor;
+          flushSpeechAfterRewind();
+          applyCursorHighlight(false);
+        }
+      }
+
+      function writeScrollTop(value) {
+        programmaticScrollTop = value;
+        programmaticScrollAt = performance.now();
+        scrollViewport.scrollTop = value;
+        currentScrollTop = value;
+      }
+
+      function holdAutoScrollForUser() {
+        userScrollHold = true;
+        isUserTouching = true;
+        if (userScrollHoldTimer) clearTimeout(userScrollHoldTimer);
+        if (fingerDown) return;
+        userScrollHoldTimer = setTimeout(() => {
+          if (fingerDown) return;
+          userScrollHold = false;
+          isUserTouching = false;
+          currentScrollTop = scrollViewport.scrollTop;
+        }, 420);
       }
 
       function computeTargetScrollTop() {
@@ -1158,21 +1192,21 @@
           const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
           lastFrameTime = now;
 
-          if (!isUserTouching) {
+          if (!isUserTouching && !userScrollHold && !fingerDown) {
             if (mode === 'voice') {
               const target = computeTargetScrollTop();
               const diff = target - currentScrollTop;
               if (Math.abs(diff) > 0.5) {
                 currentScrollTop += diff * 0.16;
-                scrollViewport.scrollTop = currentScrollTop;
+                writeScrollTop(currentScrollTop);
               } else if (Math.abs(diff) > 0) {
                 currentScrollTop = target;
-                scrollViewport.scrollTop = target;
+                writeScrollTop(target);
               }
             } else if (mode === 'manual' && !isPaused) {
               const maxScroll = Math.max(0, scrollViewport.scrollHeight - scrollViewport.clientHeight);
               currentScrollTop = Math.min(maxScroll, currentScrollTop + settings.manualSpeed * dt);
-              scrollViewport.scrollTop = currentScrollTop;
+              writeScrollTop(currentScrollTop);
             }
           } else {
             currentScrollTop = scrollViewport.scrollTop;
@@ -1223,6 +1257,79 @@
         }
       }
 
+
+      function tokensOf(text) {
+        return String(text || '').trim().split(/s+/).map(normalizeToken).filter(Boolean);
+      }
+
+      function suffixAfterBaseline(nowText, baseText) {
+        const now = String(nowText || '').trim();
+        const base = String(baseText || '').trim();
+        if (!now) return '';
+        if (!base) return now;
+        if (now.toLowerCase() === base.toLowerCase()) return '';
+        if (now.toLowerCase().startsWith(base.toLowerCase())) {
+          return now.slice(base.length).trim();
+        }
+        const baseTokens = tokensOf(base);
+        const nowTokens = tokensOf(now);
+        let i = 0;
+        while (i < baseTokens.length && i < nowTokens.length && baseTokens[i] === nowTokens[i]) i++;
+        if (i === 0) {
+          // Interim was replaced. Treat as new speech only if it is not simply the old phrase.
+          if (nowTokens.join(' ') === baseTokens.join(' ')) return '';
+          return now;
+        }
+        return nowTokens.slice(i).join(' ');
+      }
+
+      function extractSpeechForMatching(event) {
+        const results = event.results;
+        const total = results.length;
+        const latest = results[total - 1];
+        const latestText = latest && latest[0] ? latest[0].transcript : '';
+
+        if (staleGuardActive && total < baselineResultCount) {
+          // Recognition restarted with a fresh result list.
+          staleGuardActive = false;
+        }
+
+        if (!staleGuardActive) {
+          const startIdx = Math.max(0, total - 2);
+          const prevResult = startIdx < total - 1 ? results[startIdx] : null;
+          const prevText = prevResult && prevResult[0] ? prevResult[0].transcript : '';
+          return {
+            prevText,
+            latest,
+            primaryLatest: latestText,
+            guarded: false
+          };
+        }
+
+        // Only speech that arrived after the rewind may move the cursor.
+        if (total === baselineResultCount) {
+          const suffix = suffixAfterBaseline(latestText, baselineLatestTranscript);
+          if (!suffix) return null;
+          return { prevText: '', latest, primaryLatest: suffix, guarded: true, suffix };
+        }
+
+        let start = baselineResultCount;
+        if (!baselineLatestFinal && baselineResultCount > 0) {
+          start = baselineResultCount - 1;
+        }
+        const pieces = [];
+        for (let r = Math.max(0, start); r < total; r++) {
+          let t = results[r] && results[r][0] ? results[r][0].transcript : '';
+          if (r === baselineResultCount - 1 && !baselineLatestFinal) {
+            t = suffixAfterBaseline(t, baselineLatestTranscript);
+          }
+          if (t && String(t).trim()) pieces.push(String(t).trim());
+        }
+        const combined = pieces.join(' ').trim();
+        if (!combined) return null;
+        return { prevText: '', latest, primaryLatest: combined, guarded: true, suffix: combined };
+      }
+
       function startSpeechRecognition() {
         if (!SpeechRecognitionCtor) {
           mode = 'manual';
@@ -1252,17 +1359,22 @@
         rec.onresult = (event) => {
           if (!isPrompterActive || isPaused || mode !== 'voice') return;
 
-          // Build rolling transcript from the last 2 results for cross-boundary bigrams
           const totalResults = event.results.length;
           if (!totalResults) return;
 
-          const startIdx = Math.max(0, totalResults - 2);
-          const prevResult = startIdx < totalResults - 1 ? event.results[startIdx] : null;
           const latestResult = event.results[totalResults - 1];
+          const rawLatest = latestResult && latestResult[0] ? latestResult[0].transcript : '';
+          lastSeenResultCount = totalResults;
+          lastSeenLatestTranscript = rawLatest;
+          lastSeenLatestFinal = !!(latestResult && latestResult.isFinal);
 
-          const prevText = prevResult && prevResult[0] ? prevResult[0].transcript : '';
-          const primaryLatest = latestResult && latestResult[0] ? latestResult[0].transcript : '';
-          const signature = totalResults + '|' + primaryLatest.trim().toLowerCase();
+          const epochAtEvent = rewindEpoch;
+          const extracted = extractSpeechForMatching(event);
+          if (!extracted) return;
+
+          const prevText = extracted.prevText;
+          const primaryLatest = extracted.primaryLatest;
+          const signature = rewindEpoch + '|' + totalResults + '|' + primaryLatest.trim().toLowerCase();
 
           if (signature === lastTranscriptSignature) return;
           lastTranscriptSignature = signature;
@@ -1276,8 +1388,21 @@
           const altCount = Math.min(3, latestResult.length || 1);
           let chosenNext = -1;
           for (let a = 0; a < altCount; a++) {
-            const altText = latestResult[a] ? latestResult[a].transcript : '';
-            const combined = (prevText + ' ' + altText).trim();
+            let altText = latestResult[a] ? latestResult[a].transcript : '';
+            if (extracted.guarded) {
+              altText = a === 0 ? primaryLatest : suffixAfterBaseline(altText, baselineLatestTranscript);
+              if (a !== 0 && altText === (latestResult[a] ? latestResult[a].transcript : '') && baselineLatestTranscript) {
+                // Alternative still includes pre-rewind speech and could not be separated; skip it.
+                const altTokens = tokensOf(altText);
+                const baseTokens = tokensOf(baselineLatestTranscript);
+                if (baseTokens.length && altTokens.slice(0, baseTokens.length).join(' ') === baseTokens.join(' ')) {
+                  altText = altTokens.slice(baseTokens.length).join(' ');
+                } else if (totalResults === baselineResultCount) {
+                  continue;
+                }
+              }
+            }
+            const combined = extracted.guarded ? String(altText || '').trim() : (prevText + ' ' + altText).trim();
             if (!combined) continue;
             const tokens = combined.split(/\s+/).map(normalizeToken).filter(Boolean);
             if (!tokens.length) continue;
@@ -1293,6 +1418,8 @@
               }
             }
           }
+
+          if (epochAtEvent !== rewindEpoch) return;
 
           if (chosenNext > cursorIndex) {
             cursorIndex = chosenNext;
@@ -1480,6 +1607,13 @@
         isPaused = false;
         lastTranscriptSignature = '';
         lastMatchedTail = '';
+        staleGuardActive = false;
+        lastSeenResultCount = 0;
+        lastSeenLatestTranscript = '';
+        lastSeenLatestFinal = false;
+        userScrollHold = false;
+        fingerDown = false;
+        isUserTouching = false;
 
         tokenizeAndRender(text);
         applySettingsUI();
@@ -1546,7 +1680,7 @@
 
       function resetToTop() {
         cursorIndex = 0;
-        lastMatchedTail = '';
+        flushSpeechAfterRewind();
         applyCursorHighlight(true);
       }
 
@@ -1644,16 +1778,55 @@
         }
       });
 
-      // Allow manual touch drag without fighting auto-scroll
-      scrollViewport.addEventListener('touchstart', () => {
-        isUserTouching = true;
-        if (touchResumeTimer) clearTimeout(touchResumeTimer);
+      // User scroll (touch, wheel, trackpad, scrollbar) must never be fought by auto-scroll.
+      function onUserPointerDown() {
+        fingerDown = true;
+        userIntentPending = true;
+        holdAutoScrollForUser();
+      }
+      function onUserPointerUp() {
+        fingerDown = false;
+        holdAutoScrollForUser();
+      }
+
+      scrollViewport.addEventListener('touchstart', onUserPointerDown, { passive: true });
+      scrollViewport.addEventListener('touchend', onUserPointerUp, { passive: true });
+      scrollViewport.addEventListener('touchcancel', onUserPointerUp, { passive: true });
+      scrollViewport.addEventListener('wheel', () => {
+        userIntentPending = true;
+        holdAutoScrollForUser();
+      }, { passive: true });
+      scrollViewport.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' || e.pointerType === 'pen') onUserPointerDown();
+      }, { passive: true });
+      window.addEventListener('pointerup', () => {
+        if (fingerDown) onUserPointerUp();
       }, { passive: true });
 
-      scrollViewport.addEventListener('touchend', () => {
-        touchResumeTimer = setTimeout(() => {
-          isUserTouching = false;
-        }, 900);
+      scrollViewport.addEventListener('scroll', () => {
+        if (!isPrompterActive) return;
+        const top = scrollViewport.scrollTop;
+        const matchesProgrammatic =
+          programmaticScrollTop !== null &&
+          Math.abs(top - programmaticScrollTop) <= 1.5 &&
+          (performance.now() - programmaticScrollAt) < 120 &&
+          !userIntentPending &&
+          !fingerDown;
+
+        if (matchesProgrammatic) {
+          lastObservedScrollTop = top;
+          programmaticScrollTop = null;
+          return;
+        }
+
+        const wentUp = top < lastObservedScrollTop - 0.5;
+        const userDriven = userIntentPending || fingerDown || !matchesProgrammatic;
+        lastObservedScrollTop = top;
+        userIntentPending = false;
+
+        if (!userDriven) return;
+        holdAutoScrollForUser();
+        if (wentUp) rewindToReadingAnchorIfEarlier();
       }, { passive: true });
 
       // Mac keyboard shortcuts
