@@ -1,0 +1,1690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TG Prompter">
+  <meta name="theme-color" content="#07090E">
+  <title>TechGeek Teleprompter</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307090E'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23E31937'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #07090E;
+      --surface: #0F1420;
+      --surface-2: #161D2E;
+      --border: #1E293B;
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --text-read: #475569;
+      --accent: #E31937;
+      --accent-hover: #FF2445;
+      --green: #22C55E;
+      --amber: #F59E0B;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ================= SETUP / EDITOR VIEW ================= */
+    #setup-view {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: calc(14px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+      gap: 12px;
+    }
+
+    #setup-view.hidden {
+      display: none;
+    }
+
+    .setup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px rgba(227, 25, 55, 0.7);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .speech-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.14);
+      color: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      white-space: nowrap;
+    }
+
+    .speech-badge.unsupported {
+      background: rgba(245, 158, 11, 0.14);
+      color: var(--amber);
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn-secondary:hover, .btn-secondary:active {
+      background: var(--surface-2);
+      border-color: #334155;
+    }
+
+    .stats-pill {
+      font-size: 13px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .editor-wrap {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    #script-input {
+      width: 100%;
+      height: 100%;
+      resize: none;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 16px;
+      line-height: 1.6;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    #script-input:focus {
+      border-color: #475569;
+    }
+
+    #script-input::placeholder {
+      color: #64748B;
+    }
+
+    .quick-settings {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      flex-shrink: 0;
+    }
+
+    .setting-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .setting-chip strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      min-width: 36px;
+      text-align: center;
+    }
+
+    .mini-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mini-btn.active {
+      background: rgba(227, 25, 55, 0.2);
+      border-color: var(--accent);
+      color: #FF6B81;
+    }
+
+    #start-btn {
+      width: 100%;
+      flex-shrink: 0;
+      background: var(--accent);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 14px;
+      padding: 16px 20px;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(227, 25, 55, 0.35);
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    #start-btn:hover {
+      background: var(--accent-hover);
+    }
+
+    #start-btn:active {
+      transform: scale(0.99);
+    }
+
+    .tip-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+      margin: -4px 0 0;
+      flex-shrink: 0;
+    }
+
+    /* ================= FULL-SCREEN PROMPTER VIEW ================= */
+    #prompter-view {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      background: var(--bg);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 50;
+    }
+
+    #prompter-view.active {
+      display: flex;
+    }
+
+    /* Upper-third Eye-Line Guide */
+    .eye-line-guide {
+      position: fixed;
+      top: 30%;
+      left: 0;
+      right: 0;
+      height: 0;
+      pointer-events: none;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .eye-line-guide::before,
+    .eye-line-guide::after {
+      content: "";
+      display: block;
+      width: 18px;
+      height: 3px;
+      background: var(--accent);
+      border-radius: 2px;
+      opacity: 0.85;
+      box-shadow: 0 0 8px rgba(227, 25, 55, 0.7);
+    }
+
+    .eye-line-band {
+      position: fixed;
+      top: 30%;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(227,25,55,0.35) 0%, rgba(227,25,55,0.06) 15%, rgba(227,25,55,0.06) 85%, rgba(227,25,55,0.35) 100%);
+      pointer-events: none;
+      z-index: 55;
+    }
+
+    /* Top HUD */
+    .top-hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(180deg, rgba(7, 9, 14, 0.96) 0%, rgba(7, 9, 14, 0.72) 70%, rgba(7, 9, 14, 0) 100%);
+      z-index: 70;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .hud-left, .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(15, 20, 32, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      cursor: pointer;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .status-pill.listening .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: pulse-green 1.6s infinite;
+    }
+
+    .status-pill.reconnecting .status-dot {
+      background: var(--amber);
+    }
+
+    .status-pill.error .status-dot {
+      background: var(--accent);
+    }
+
+    .status-pill.manual .status-dot {
+      background: #38BDF8;
+    }
+
+    @keyframes pulse-green {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.75); }
+      70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    .progress-pill {
+      font-size: 12px;
+      white-space: nowrap;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      background: rgba(15, 20, 32, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+    }
+
+    .hud-btn {
+      background: rgba(15, 20, 32, 0.88);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .hud-btn.active {
+      border-color: var(--accent);
+      color: #FF6B81;
+    }
+
+    /* Debug Heard Pill */
+    #heard-bar {
+      position: fixed;
+      top: calc(50px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: min(92vw, 600px);
+      background: rgba(15, 20, 32, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: #CBD5E1;
+      z-index: 68;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: none;
+    }
+
+    #heard-bar.visible {
+      display: block;
+    }
+
+    #error-banner {
+      position: fixed;
+      top: calc(54px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: min(92vw, 560px);
+      background: rgba(227, 25, 55, 0.18);
+      border: 1px solid rgba(227, 25, 55, 0.55);
+      color: #FECDD3;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 1.4;
+      z-index: 75;
+      display: none;
+      text-align: center;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    #error-banner.visible {
+      display: block;
+    }
+
+    /* Scrollable Script Container */
+    #scroll-viewport {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      position: relative;
+    }
+
+    #scroll-viewport::-webkit-scrollbar {
+      display: none;
+    }
+
+    #script-stage {
+      margin: 0 auto;
+      padding-top: 30vh;
+      padding-bottom: 68vh;
+      padding-left: 20px;
+      padding-right: 20px;
+      font-size: 42px;
+      line-height: 1.42;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      transition: max-width 0.2s ease;
+      transform-origin: center top;
+    }
+
+    #script-stage.mirrored {
+      transform: scaleX(-1);
+    }
+
+    #script-stage p {
+      margin: 0 0 0.9em 0;
+    }
+
+    .word {
+      display: inline;
+      cursor: pointer;
+      border-radius: 6px;
+      padding: 0 2px;
+      transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .word.read {
+      color: var(--text-read);
+    }
+
+    .word.active {
+      color: #FFFFFF;
+      background: rgba(227, 25, 55, 0.34);
+      box-shadow: 0 0 0 2px rgba(227, 25, 55, 0.32);
+    }
+
+    /* Floating Bottom Control Bar */
+    #bottom-controls {
+      position: fixed;
+      bottom: calc(14px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(94vw, 720px);
+      background: rgba(15, 20, 32, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 70;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    #bottom-controls.hidden-bar {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 24px);
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 38px;
+      white-space: nowrap;
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.97);
+    }
+
+    .ctrl-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+      min-width: 96px;
+    }
+
+    .ctrl-btn.primary.paused {
+      background: var(--green);
+      border-color: var(--green);
+      color: #052E16;
+    }
+
+    .ctrl-btn.active {
+      background: rgba(227, 25, 55, 0.2);
+      border-color: var(--accent);
+      color: #FF6B81;
+    }
+
+    #manual-speed-row {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(30, 41, 59, 0.8);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    #manual-speed-row.visible {
+      display: flex;
+    }
+
+    #manual-speed-slider {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    #show-controls-fab {
+      position: fixed;
+      bottom: calc(14px + var(--safe-bottom));
+      right: calc(14px + var(--safe-right));
+      background: rgba(15, 20, 32, 0.88);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 72;
+      display: none;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    #show-controls-fab.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    @media (max-width: 480px) {
+      .ctrl-btn {
+        padding: 7px 8px;
+        font-size: 11px;
+        min-height: 34px;
+      }
+      .ctrl-btn.primary {
+        min-width: 66px;
+      }
+      .hud-btn, .status-pill, .progress-pill {
+        padding: 5px 9px;
+        font-size: 11px;
+      }
+      .brand h1 {
+        font-size: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= SETUP VIEW ================= -->
+  <main id="setup-view">
+    <header class="setup-header">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>TechGeek Teleprompter</h1>
+      </div>
+      <span id="speech-support-badge" class="speech-badge">Live Mic Ready</span>
+    </header>
+
+    <div class="toolbar-row">
+      <div class="btn-group">
+        <button type="button" id="upload-btn" class="btn-secondary">Load .txt</button>
+        <input type="file" id="file-input" accept=".txt,.md,text/plain" hidden>
+        <button type="button" id="sample-btn" class="btn-secondary">Sample Script</button>
+        <button type="button" id="clear-btn" class="btn-secondary">Clear</button>
+      </div>
+      <div id="script-stats" class="stats-pill">0 words · 0:00</div>
+    </div>
+
+    <div class="editor-wrap">
+      <textarea
+        id="script-input"
+        spellcheck="false"
+        placeholder="Paste your TechGeek Tesla teleprompter script here...&#10;&#10;When you tap Start Teleprompter, your microphone listens and scrolls the words ONLY while you talk. Pause, ad-lib, or take a sip of water anytime — it waits right where you left off."
+      ></textarea>
+    </div>
+
+    <div class="quick-settings">
+      <div class="setting-chip">
+        <span>Text</span>
+        <button type="button" id="setup-font-dec" class="mini-btn" aria-label="Decrease font size">A-</button>
+        <strong id="setup-font-val">42px</strong>
+        <button type="button" id="setup-font-inc" class="mini-btn" aria-label="Increase font size">A+</button>
+      </div>
+      <div class="setting-chip">
+        <span>Width</span>
+        <button type="button" id="setup-margin-btn" class="mini-btn">Medium</button>
+      </div>
+      <div class="setting-chip">
+        <button type="button" id="setup-mirror-btn" class="mini-btn">Mirror: Off</button>
+      </div>
+    </div>
+
+    <button type="button" id="start-btn">
+      <span>●</span>
+      <span>Start Teleprompter (Full Screen)</span>
+    </button>
+    <p class="tip-note">iPhone tip: Tap Share → Add to Home Screen for true edge-to-edge full screen.</p>
+  </main>
+
+  <!-- ================= FULL-SCREEN PROMPTER VIEW ================= -->
+  <section id="prompter-view" aria-label="Teleprompter">
+    <div class="eye-line-band" aria-hidden="true"></div>
+    <div class="eye-line-guide" aria-hidden="true"></div>
+
+    <div class="top-hud" id="top-hud">
+      <div class="hud-left">
+        <button type="button" id="status-pill" class="status-pill" title="Tap to reconnect microphone">
+          <span class="status-dot"></span>
+          <span id="status-text">Listening</span>
+        </button>
+        <span id="progress-pill" class="progress-pill">0 / 0</span>
+      </div>
+      <div class="hud-right">
+        <button type="button" id="heard-toggle-btn" class="hud-btn" title="Show heard words">Heard</button>
+        <button type="button" id="hide-controls-btn" class="hud-btn">Hide</button>
+        <button type="button" id="exit-btn" class="hud-btn">Exit</button>
+      </div>
+    </div>
+
+    <div id="heard-bar" aria-live="polite">Heard: —</div>
+    <div id="error-banner" role="alert"></div>
+
+    <div id="scroll-viewport">
+      <div id="script-stage"></div>
+    </div>
+
+    <div id="bottom-controls">
+      <div class="controls-row">
+        <button type="button" id="pause-btn" class="ctrl-btn primary">Pause</button>
+        <button type="button" id="mode-btn" class="ctrl-btn active" title="Toggle Voice Tracking vs Manual Scroll">Voice Track</button>
+        <div class="btn-group" style="gap: 5px;">
+          <button type="button" id="font-dec-btn" class="ctrl-btn" aria-label="Smaller text">A-</button>
+          <button type="button" id="font-inc-btn" class="ctrl-btn" aria-label="Larger text">A+</button>
+        </div>
+        <button type="button" id="margin-btn" class="ctrl-btn" title="Column width">Medium</button>
+        <button type="button" id="mirror-btn" class="ctrl-btn" title="Mirror horizontally for glass rig">⇄</button>
+        <button type="button" id="reset-btn" class="ctrl-btn" title="Reset to top">↺</button>
+      </div>
+      <div id="manual-speed-row">
+        <span>Manual Speed</span>
+        <input type="range" id="manual-speed-slider" min="15" max="160" value="55">
+        <span id="manual-speed-val">55 px/s</span>
+      </div>
+    </div>
+
+    <button type="button" id="show-controls-fab">Controls</button>
+  </section>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ================= CONSTANTS & STORAGE ================= */
+      const STORAGE_SCRIPT_KEY = 'tg_teleprompter_script_v1';
+      const STORAGE_SETTINGS_KEY = 'tg_teleprompter_settings_v1';
+      const MARGIN_MODES = [
+        { label: 'Narrow', maxWidth: '540px' },
+        { label: 'Medium', maxWidth: '720px' },
+        { label: 'Wide', maxWidth: '960px' }
+      ];
+      const SAMPLE_SCRIPT =
+        "Welcome back to TechGeek Tesla. Today we are looking at something that almost nobody is talking about yet for 2027.\n\n" +
+        "I still drive my 2019 Hardware 3 Model 3 every single day here in Chicago, and when you look at the real numbers behind FSD, depreciation, and battery longevity, the math is way different than the headlines.\n\n" +
+        "Pause right here for a second. Notice how the screen stopped moving the moment I stopped talking. Take a sip of water, ad-lib a thought, and as soon as I start reading the next line, it locks right back onto my voice and keeps moving smoothly.\n\n" +
+        "Let's break down the three biggest numbers you need to know before you spend a single dollar on an upgrade this year.";
+
+      const STOP_WORDS = new Set([
+        'a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'is', 'it', 'be', 'as', 'or', 'by', 'if', 'so', 'we', 'my', 'up', 'do', 'no'
+      ]);
+
+      const NUMBER_WORD_MAP = {
+        '0': 'zero', '1': 'one', '2': 'two', '3': 'three', '4': 'four',
+        '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'nine',
+        '10': 'ten', '11': 'eleven', '12': 'twelve', '13': 'thirteen',
+        '14': 'fourteen', '15': 'fifteen', '16': 'sixteen', '17': 'seventeen',
+        '18': 'eighteen', '19': 'nineteen', '20': 'twenty', '30': 'thirty',
+        '40': 'forty', '50': 'fifty', '60': 'sixty', '70': 'seventy',
+        '80': 'eighty', '90': 'ninety', '100': 'hundred', '1000': 'thousand'
+      };
+      const WORD_TO_DIGIT = Object.fromEntries(
+        Object.entries(NUMBER_WORD_MAP).map(([k, v]) => [v, k])
+      );
+
+      /* ================= STATE ================= */
+      const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+      let settings = {
+        fontSize: 42,
+        marginIndex: 1,
+        mirrored: false,
+        manualSpeed: 55
+      };
+
+      let words = [];            // { raw, norm, altNorms, el }
+      let cursorIndex = 0;
+      let isPrompterActive = false;
+      let isPaused = false;
+      let mode = SpeechRecognitionCtor ? 'voice' : 'manual'; // 'voice' | 'manual'
+      let controlsHidden = false;
+      let showHeard = false;
+
+      let recognition = null;
+      let restartTimer = null;
+      let consecutiveErrors = 0;
+      let lastTranscriptSignature = '';
+      let lastMatchedTail = '';
+
+      let wakeLock = null;
+      let rafId = null;
+      let lastFrameTime = 0;
+      let currentScrollTop = 0;
+      let isUserTouching = false;
+      let touchResumeTimer = null;
+
+      /* ================= DOM REFS ================= */
+      const setupView = document.getElementById('setup-view');
+      const prompterView = document.getElementById('prompter-view');
+      const scriptInput = document.getElementById('script-input');
+      const scriptStats = document.getElementById('script-stats');
+      const speechSupportBadge = document.getElementById('speech-support-badge');
+      const uploadBtn = document.getElementById('upload-btn');
+      const fileInput = document.getElementById('file-input');
+      const sampleBtn = document.getElementById('sample-btn');
+      const clearBtn = document.getElementById('clear-btn');
+      const startBtn = document.getElementById('start-btn');
+
+      const setupFontDec = document.getElementById('setup-font-dec');
+      const setupFontInc = document.getElementById('setup-font-inc');
+      const setupFontVal = document.getElementById('setup-font-val');
+      const setupMarginBtn = document.getElementById('setup-margin-btn');
+      const setupMirrorBtn = document.getElementById('setup-mirror-btn');
+
+      const scrollViewport = document.getElementById('scroll-viewport');
+      const scriptStage = document.getElementById('script-stage');
+      const statusPill = document.getElementById('status-pill');
+      const statusText = document.getElementById('status-text');
+      const progressPill = document.getElementById('progress-pill');
+      const heardToggleBtn = document.getElementById('heard-toggle-btn');
+      const heardBar = document.getElementById('heard-bar');
+      const errorBanner = document.getElementById('error-banner');
+      const hideControlsBtn = document.getElementById('hide-controls-btn');
+      const exitBtn = document.getElementById('exit-btn');
+
+      const bottomControls = document.getElementById('bottom-controls');
+      const showControlsFab = document.getElementById('show-controls-fab');
+      const pauseBtn = document.getElementById('pause-btn');
+      const modeBtn = document.getElementById('mode-btn');
+      const fontDecBtn = document.getElementById('font-dec-btn');
+      const fontIncBtn = document.getElementById('font-inc-btn');
+      const marginBtn = document.getElementById('margin-btn');
+      const mirrorBtn = document.getElementById('mirror-btn');
+      const resetBtn = document.getElementById('reset-btn');
+      const manualSpeedRow = document.getElementById('manual-speed-row');
+      const manualSpeedSlider = document.getElementById('manual-speed-slider');
+      const manualSpeedVal = document.getElementById('manual-speed-val');
+
+      /* ================= NORMALIZATION & FUZZY MATCHING ================= */
+      function normalizeToken(raw) {
+        if (!raw) return '';
+        return raw
+          .toLowerCase()
+          .replace(/[’']/g, '')
+          .replace(/[^a-z0-9]/g, '');
+      }
+
+      function buildAltNorms(raw, norm) {
+        const alts = new Set();
+        if (norm) alts.add(norm);
+        if (NUMBER_WORD_MAP[norm]) alts.add(NUMBER_WORD_MAP[norm]);
+        if (WORD_TO_DIGIT[norm]) alts.add(WORD_TO_DIGIT[norm]);
+
+        // Handle common Tesla/script shorthands
+        if (norm === 'hw3') { alts.add('hardware'); alts.add('3'); alts.add('three'); }
+        if (norm === 'hw4') { alts.add('hardware'); alts.add('4'); alts.add('four'); }
+        if (norm === 'ai4') { alts.add('ai'); alts.add('4'); alts.add('four'); }
+        if (norm === 'ai5') { alts.add('ai'); alts.add('5'); alts.add('five'); }
+        if (norm === 'fsd') { alts.add('full'); alts.add('self'); alts.add('driving'); }
+        if (/^\d+k$/.test(norm)) {
+          const base = norm.slice(0, -1);
+          alts.add(base);
+          alts.add(base + '000');
+          if (NUMBER_WORD_MAP[base]) alts.add(NUMBER_WORD_MAP[base]);
+        }
+        // Handle years like 2026 / 2027 -> "20", "26", "27", "twenty", "twentyseven"
+        if (/^20\d\d$/.test(norm)) {
+          alts.add(norm.slice(2));
+          alts.add('twenty');
+        }
+        // Handle currency/large numbers like 29990 or 50000
+        if (/^\d{4,}$/.test(norm)) {
+          alts.add(norm.slice(0, 2));
+          if (norm.endsWith('000')) {
+            const k = norm.slice(0, -3);
+            alts.add(k);
+            alts.add(k + 'k');
+            if (NUMBER_WORD_MAP[k]) alts.add(NUMBER_WORD_MAP[k]);
+          }
+        }
+        return Array.from(alts);
+      }
+
+      function levenshtein(a, b) {
+        if (a === b) return 0;
+        const m = a.length;
+        const n = b.length;
+        if (m === 0) return n;
+        if (n === 0) return m;
+        if (Math.abs(m - n) > 3) return 4;
+        const prev = new Array(n + 1);
+        const curr = new Array(n + 1);
+        for (let j = 0; j <= n; j++) prev[j] = j;
+        for (let i = 1; i <= m; i++) {
+          curr[0] = i;
+          const ca = a.charCodeAt(i - 1);
+          for (let j = 1; j <= n; j++) {
+            const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+            curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+          }
+          for (let j = 0; j <= n; j++) prev[j] = curr[j];
+        }
+        return prev[n];
+      }
+
+      function tokenSimilarity(spokenNorm, scriptWordObj) {
+        if (!spokenNorm || !scriptWordObj || !scriptWordObj.norm) return 0;
+        const target = scriptWordObj.norm;
+        if (spokenNorm === target) return 1.0;
+
+        // Check alternative normalized forms (numbers, HW3, 50K, etc.)
+        const alts = scriptWordObj.altNorms;
+        for (let i = 0; i < alts.length; i++) {
+          if (spokenNorm === alts[i]) return 0.94;
+        }
+        const spokenDigit = WORD_TO_DIGIT[spokenNorm];
+        if (spokenDigit && alts.includes(spokenDigit)) return 0.94;
+
+        // Short words must match very closely
+        const minLen = Math.min(spokenNorm.length, target.length);
+        const maxLen = Math.max(spokenNorm.length, target.length);
+        if (minLen <= 2) return 0;
+
+        // Shared prefix for inflections (depreciate / depreciation)
+        if (minLen >= 4 && (spokenNorm.startsWith(target.slice(0, 4)) || target.startsWith(spokenNorm.slice(0, 4)))) {
+          const dist = levenshtein(spokenNorm, target);
+          if (dist <= 2) return 0.86;
+          if (minLen >= 5 && dist <= 3) return 0.78;
+        }
+
+        const dist = levenshtein(spokenNorm, target);
+        if (maxLen >= 4 && dist <= 1) return 0.85;
+        if (maxLen >= 7 && dist <= 2) return 0.80;
+        return 0;
+      }
+
+      /**
+       * Smart Lookahead Matcher:
+       * Given a rolling tail of spoken normalized tokens, find the best forward
+       * match inside [cursorIndex, cursorIndex + 20].
+       * Returns new cursor index (the NEXT word to read) or -1 if no confident match.
+       */
+      function findBestCursorAdvance(spokenTokens) {
+        if (!spokenTokens.length || cursorIndex >= words.length) return -1;
+
+        const tail = spokenTokens.slice(-8);
+        const maxLookahead = Math.min(words.length - 1, cursorIndex + 36);
+
+        // 1) Try Trigram match (last 3 spoken words) across full 20-word window
+        if (tail.length >= 3) {
+          const t0 = tail[tail.length - 3];
+          const t1 = tail[tail.length - 2];
+          const t2 = tail[tail.length - 1];
+          let bestIdx = -1;
+          let bestScore = 0;
+
+          for (let i = cursorIndex; i <= maxLookahead - 2; i++) {
+            const s0 = tokenSimilarity(t0, words[i]);
+            if (s0 < 0.75) continue;
+            // Allow exact adjacent or 1 skipped word between tokens
+            for (let g1 = 1; g1 <= 2 && i + g1 <= maxLookahead - 1; g1++) {
+              const s1 = tokenSimilarity(t1, words[i + g1]);
+              if (s1 < 0.75) continue;
+              for (let g2 = 1; g2 <= 2 && i + g1 + g2 <= maxLookahead; g2++) {
+                const endIdx = i + g1 + g2;
+                const s2 = tokenSimilarity(t2, words[endIdx]);
+                if (s2 < 0.75) continue;
+                const distPenalty = (i - cursorIndex) * 0.006;
+                const score = (s0 + s1 + s2) / 3 - distPenalty;
+                if (score > bestScore) {
+                  bestScore = score;
+                  bestIdx = endIdx + 1;
+                }
+              }
+            }
+          }
+          if (bestIdx > cursorIndex && bestScore >= 0.72) {
+            return Math.min(words.length, bestIdx);
+          }
+        }
+
+        // 2) Try Bigram match (last 2 spoken words) across up to 16 words ahead
+        if (tail.length >= 2) {
+          const t0 = tail[tail.length - 2];
+          const t1 = tail[tail.length - 1];
+          const bigramLimit = Math.min(words.length - 1, cursorIndex + 22);
+          let bestIdx = -1;
+          let bestScore = 0;
+
+          for (let i = cursorIndex; i <= bigramLimit - 1; i++) {
+            const s0 = tokenSimilarity(t0, words[i]);
+            if (s0 < 0.78) continue;
+            for (let g1 = 1; g1 <= 2 && i + g1 <= bigramLimit; g1++) {
+              const endIdx = i + g1;
+              const s1 = tokenSimilarity(t1, words[endIdx]);
+              if (s1 < 0.78) continue;
+              // Require at least one non-stopword for jumps > 4 words
+              if (endIdx - cursorIndex > 4 && STOP_WORDS.has(t0) && STOP_WORDS.has(t1)) {
+                continue;
+              }
+              const distPenalty = (i - cursorIndex) * 0.012;
+              const score = (s0 + s1) / 2 - distPenalty;
+              if (score > bestScore) {
+                bestScore = score;
+                bestIdx = endIdx + 1;
+              }
+            }
+          }
+          if (bestIdx > cursorIndex && bestScore >= 0.75) {
+            return Math.min(words.length, bestIdx);
+          }
+        }
+
+        // 3) Tight Single-Word match (only within next 4 words, prevents wild jumps)
+        const lastToken = tail[tail.length - 1];
+        const singleLimit = Math.min(words.length - 1, cursorIndex + 4);
+        for (let i = cursorIndex; i <= singleLimit; i++) {
+          const sim = tokenSimilarity(lastToken, words[i]);
+          const offset = i - cursorIndex;
+          if (offset <= 1 && sim >= 0.80) {
+            return Math.min(words.length, i + 1);
+          }
+          if (offset > 1 && sim >= 0.85 && lastToken.length >= 4 && !STOP_WORDS.has(lastToken)) {
+            return Math.min(words.length, i + 1);
+          }
+        }
+
+        return -1;
+      }
+
+      /* ================= SCRIPT RENDERING & CURSOR ================= */
+      function tokenizeAndRender(text) {
+        scriptStage.innerHTML = '';
+        words = [];
+        const paragraphs = text.replace(/\r\n/g, '\n').split(/\n\s*\n|\n/);
+        const frag = document.createDocumentFragment();
+        let idx = 0;
+
+        for (const para of paragraphs) {
+          const trimmed = para.trim();
+          if (!trimmed) continue;
+          const p = document.createElement('p');
+          const rawWords = trimmed.split(/\s+/);
+          rawWords.forEach((raw, wIdx) => {
+            const span = document.createElement('span');
+            span.className = 'word';
+            span.textContent = raw;
+            const myIndex = idx;
+            span.dataset.index = String(myIndex);
+            span.addEventListener('click', () => {
+              jumpToWord(myIndex);
+            });
+            p.appendChild(span);
+            if (wIdx < rawWords.length - 1) {
+              p.appendChild(document.createTextNode(' '));
+            }
+            const norm = normalizeToken(raw);
+            words.push({
+              raw,
+              norm,
+              altNorms: buildAltNorms(raw, norm),
+              el: span
+            });
+            idx++;
+          });
+          frag.appendChild(p);
+        }
+
+        scriptStage.appendChild(frag);
+        cursorIndex = 0;
+        applyCursorHighlight(true);
+      }
+
+      function applyCursorHighlight(snapScroll) {
+        const total = words.length;
+        for (let i = 0; i < total; i++) {
+          const el = words[i].el;
+          if (i < cursorIndex) {
+            el.classList.add('read');
+            el.classList.remove('active');
+          } else if (i === cursorIndex) {
+            el.classList.remove('read');
+            el.classList.add('active');
+          } else {
+            el.classList.remove('read', 'active');
+          }
+        }
+        const pct = total ? Math.round((Math.min(cursorIndex, total) / total) * 100) : 0;
+        progressPill.textContent = pct + '%';
+
+        if (snapScroll && words.length > 0) {
+          const target = computeTargetScrollTop();
+          currentScrollTop = target;
+          scrollViewport.scrollTop = target;
+        }
+      }
+
+      function jumpToWord(index) {
+        cursorIndex = Math.max(0, Math.min(words.length - 1, index));
+        lastMatchedTail = '';
+        applyCursorHighlight(false);
+      }
+
+      function computeTargetScrollTop() {
+        if (!words.length) return 0;
+        const targetWord = words[Math.min(cursorIndex, words.length - 1)];
+        if (!targetWord || !targetWord.el) return currentScrollTop;
+        const eyeLineY = scrollViewport.clientHeight * 0.30;
+        const wordTop = targetWord.el.offsetTop;
+        const wordMid = wordTop + targetWord.el.offsetHeight * 0.5;
+        return Math.max(0, wordMid - eyeLineY);
+      }
+
+      /* ================= SMOOTH SCROLL LOOP ================= */
+      function startScrollLoop() {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        lastFrameTime = performance.now();
+        currentScrollTop = scrollViewport.scrollTop;
+
+        function tick(now) {
+          if (!isPrompterActive) {
+            rafId = null;
+            return;
+          }
+          const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+          lastFrameTime = now;
+
+          if (!isUserTouching) {
+            if (mode === 'voice') {
+              const target = computeTargetScrollTop();
+              const diff = target - currentScrollTop;
+              if (Math.abs(diff) > 0.5) {
+                currentScrollTop += diff * 0.16;
+                scrollViewport.scrollTop = currentScrollTop;
+              } else if (Math.abs(diff) > 0) {
+                currentScrollTop = target;
+                scrollViewport.scrollTop = target;
+              }
+            } else if (mode === 'manual' && !isPaused) {
+              const maxScroll = Math.max(0, scrollViewport.scrollHeight - scrollViewport.clientHeight);
+              currentScrollTop = Math.min(maxScroll, currentScrollTop + settings.manualSpeed * dt);
+              scrollViewport.scrollTop = currentScrollTop;
+            }
+          } else {
+            currentScrollTop = scrollViewport.scrollTop;
+          }
+
+          rafId = requestAnimationFrame(tick);
+        }
+
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function stopScrollLoop() {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      /* ================= SPEECH RECOGNITION ENGINE ================= */
+      function setStatus(stateClass, label) {
+        statusPill.className = 'status-pill ' + stateClass;
+        statusText.textContent = label;
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          errorBanner.classList.remove('visible');
+          errorBanner.textContent = '';
+          return;
+        }
+        errorBanner.textContent = msg;
+        errorBanner.classList.add('visible');
+      }
+
+      function stopSpeechRecognition() {
+        if (restartTimer) {
+          clearTimeout(restartTimer);
+          restartTimer = null;
+        }
+        if (recognition) {
+          const old = recognition;
+          recognition = null;
+          old.onresult = null;
+          old.onerror = null;
+          old.onend = null;
+          old.onstart = null;
+          try { old.stop(); } catch (_) {}
+        }
+      }
+
+      function startSpeechRecognition() {
+        if (!SpeechRecognitionCtor) {
+          mode = 'manual';
+          updateModeUI();
+          setStatus('manual', 'Manual Scroll');
+          showError('This browser does not support Web Speech API. Switched to Manual Scroll.');
+          return;
+        }
+
+        stopSpeechRecognition();
+        showError('');
+
+        const rec = new SpeechRecognitionCtor();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = 'en-US';
+        rec.maxAlternatives = 3;
+        recognition = rec;
+
+        rec.onstart = () => {
+          consecutiveErrors = 0;
+          if (isPrompterActive && !isPaused && mode === 'voice') {
+            setStatus('listening', 'Listening');
+          }
+        };
+
+        rec.onresult = (event) => {
+          if (!isPrompterActive || isPaused || mode !== 'voice') return;
+
+          // Build rolling transcript from the last 2 results for cross-boundary bigrams
+          const totalResults = event.results.length;
+          if (!totalResults) return;
+
+          const startIdx = Math.max(0, totalResults - 2);
+          const prevResult = startIdx < totalResults - 1 ? event.results[startIdx] : null;
+          const latestResult = event.results[totalResults - 1];
+
+          const prevText = prevResult && prevResult[0] ? prevResult[0].transcript : '';
+          const primaryLatest = latestResult && latestResult[0] ? latestResult[0].transcript : '';
+          const signature = totalResults + '|' + primaryLatest.trim().toLowerCase();
+
+          if (signature === lastTranscriptSignature) return;
+          lastTranscriptSignature = signature;
+
+          if (showHeard) {
+            const snippet = (prevText + ' ' + primaryLatest).trim().split(/\s+/).slice(-10).join(' ');
+            heardBar.textContent = 'Heard: ' + (snippet || '—');
+          }
+
+          // Evaluate up to 3 alternatives from the latest result and pick the best valid advance
+          const altCount = Math.min(3, latestResult.length || 1);
+          let chosenNext = -1;
+          for (let a = 0; a < altCount; a++) {
+            const altText = latestResult[a] ? latestResult[a].transcript : '';
+            const combined = (prevText + ' ' + altText).trim();
+            if (!combined) continue;
+            const tokens = combined.split(/\s+/).map(normalizeToken).filter(Boolean);
+            if (!tokens.length) continue;
+
+            const tailKey = tokens.slice(-3).join(' ');
+            if (tailKey === lastMatchedTail) continue;
+
+            const candidate = findBestCursorAdvance(tokens);
+            if (candidate > cursorIndex) {
+              // Prefer the smallest confident forward step across alternatives to avoid overshoot
+              if (chosenNext === -1 || candidate < chosenNext) {
+                chosenNext = candidate;
+              }
+            }
+          }
+
+          if (chosenNext > cursorIndex) {
+            cursorIndex = chosenNext;
+            const primaryTokens = (prevText + ' ' + primaryLatest).trim().split(/\s+/).map(normalizeToken).filter(Boolean);
+            lastMatchedTail = primaryTokens.slice(-3).join(' ');
+            applyCursorHighlight(false);
+          }
+        };
+
+        rec.onerror = (event) => {
+          const err = event && event.error ? event.error : 'unknown';
+          if (err === 'no-speech' || err === 'aborted') {
+            return; // Normal on iOS Safari; onend will cleanly restart
+          }
+          consecutiveErrors++;
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            setStatus('error', 'Mic Blocked');
+            showError('Microphone permission blocked. Allow Microphone in Safari Settings, or tap "Voice Track" to switch to Manual Scroll.');
+            return;
+          }
+          if (err === 'audio-capture') {
+            setStatus('error', 'No Mic');
+            showError('No microphone detected. Check your mic or switch to Manual Scroll.');
+            return;
+          }
+          setStatus('reconnecting', 'Reconnecting...');
+        };
+
+        rec.onend = () => {
+          // Ignore stale recognition instances
+          if (recognition !== rec) return;
+          if (!isPrompterActive || isPaused || mode !== 'voice') return;
+
+          setStatus('reconnecting', 'Reconnecting...');
+          const delay = Math.min(2000, 180 + consecutiveErrors * 250);
+          restartTimer = setTimeout(() => {
+            if (!isPrompterActive || isPaused || mode !== 'voice') return;
+            try {
+              rec.start();
+            } catch (_) {
+              // Fresh instance fallback if Safari rejects restart on the same object
+              startSpeechRecognition();
+            }
+          }, delay);
+        };
+
+        try {
+          rec.start();
+          setStatus('listening', 'Listening');
+        } catch (err) {
+          setStatus('reconnecting', 'Tap to Start Mic');
+          showError('Tap the status pill at top-left to reconnect the microphone.');
+        }
+      }
+
+      /* ================= WAKE LOCK & FULLSCREEN ================= */
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator) || !navigator.wakeLock) return;
+        try {
+          wakeLock = await navigator.wakeLock.request('screen');
+        } catch (_) {}
+      }
+
+      function releaseWakeLock() {
+        if (wakeLock) {
+          try { wakeLock.release(); } catch (_) {}
+          wakeLock = null;
+        }
+      }
+
+      function tryEnterFullscreen() {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (typeof req === 'function') {
+          try {
+            const p = req.call(el);
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
+        }
+      }
+
+      function tryExitFullscreen() {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (document.fullscreenElement && typeof exit === 'function') {
+          try {
+            const p = exit.call(document);
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
+        }
+      }
+
+      /* ================= SETTINGS & UI SYNC ================= */
+      function loadState() {
+        try {
+          const savedScript = localStorage.getItem(STORAGE_SCRIPT_KEY);
+          if (savedScript !== null) scriptInput.value = savedScript;
+          const savedSettings = localStorage.getItem(STORAGE_SETTINGS_KEY);
+          if (savedSettings) {
+            const parsed = JSON.parse(savedSettings);
+            settings = Object.assign(settings, parsed);
+          }
+        } catch (_) {}
+
+        if (!SpeechRecognitionCtor) {
+          speechSupportBadge.textContent = 'Manual Scroll Only';
+          speechSupportBadge.classList.add('unsupported');
+        }
+        applySettingsUI();
+        updateScriptStats();
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+        } catch (_) {}
+      }
+
+      function applySettingsUI() {
+        settings.fontSize = Math.max(24, Math.min(84, Number(settings.fontSize) || 42));
+        settings.marginIndex = Math.max(0, Math.min(MARGIN_MODES.length - 1, Number(settings.marginIndex) || 1));
+        settings.manualSpeed = Math.max(15, Math.min(160, Number(settings.manualSpeed) || 55));
+
+        const margin = MARGIN_MODES[settings.marginIndex];
+        scriptStage.style.fontSize = settings.fontSize + 'px';
+        scriptStage.style.maxWidth = margin.maxWidth;
+        scriptStage.classList.toggle('mirrored', !!settings.mirrored);
+
+        setupFontVal.textContent = settings.fontSize + 'px';
+        setupMarginBtn.textContent = margin.label;
+        marginBtn.textContent = margin.label;
+        setupMirrorBtn.textContent = settings.mirrored ? 'Mirror: On' : 'Mirror: Off';
+        setupMirrorBtn.classList.toggle('active', !!settings.mirrored);
+        mirrorBtn.classList.toggle('active', !!settings.mirrored);
+
+        manualSpeedSlider.value = String(settings.manualSpeed);
+        manualSpeedVal.textContent = settings.manualSpeed + ' px/s';
+      }
+
+      function updateModeUI() {
+        if (mode === 'voice') {
+          modeBtn.textContent = 'Voice Track';
+          modeBtn.classList.add('active');
+          manualSpeedRow.classList.remove('visible');
+        } else {
+          modeBtn.textContent = 'Manual';
+          modeBtn.classList.remove('active');
+          manualSpeedRow.classList.add('visible');
+        }
+      }
+
+      function updatePauseUI() {
+        if (isPaused) {
+          pauseBtn.textContent = 'Resume';
+          pauseBtn.classList.add('paused');
+          setStatus('', 'Paused');
+        } else {
+          pauseBtn.textContent = 'Pause';
+          pauseBtn.classList.remove('paused');
+          if (mode === 'voice') {
+            setStatus('listening', 'Listening');
+          } else {
+            setStatus('manual', 'Manual Scroll');
+          }
+        }
+      }
+
+      function updateScriptStats() {
+        const text = scriptInput.value.trim();
+        const count = text ? text.split(/\s+/).length : 0;
+        const totalSec = Math.round((count / 155) * 60);
+        const mins = Math.floor(totalSec / 60);
+        const secs = String(totalSec % 60).padStart(2, '0');
+        scriptStats.textContent = count.toLocaleString() + ' words · ~' + mins + ':' + secs;
+      }
+
+      /* ================= LIFECYCLE ACTIONS ================= */
+      function enterPrompter() {
+        const text = scriptInput.value.trim();
+        if (!text) {
+          scriptInput.focus();
+          return;
+        }
+
+        isPrompterActive = true;
+        isPaused = false;
+        lastTranscriptSignature = '';
+        lastMatchedTail = '';
+
+        tokenizeAndRender(text);
+        applySettingsUI();
+        updateModeUI();
+        updatePauseUI();
+
+        setupView.classList.add('hidden');
+        prompterView.classList.add('active');
+
+        // CRITICAL for iOS Safari: call SpeechRecognition.start() synchronously inside tap handler
+        if (mode === 'voice') {
+          startSpeechRecognition();
+        } else {
+          setStatus('manual', 'Manual Scroll');
+        }
+
+        tryEnterFullscreen();
+        requestWakeLock();
+        startScrollLoop();
+      }
+
+      function exitPrompter() {
+        isPrompterActive = false;
+        isPaused = false;
+        stopSpeechRecognition();
+        stopScrollLoop();
+        releaseWakeLock();
+        tryExitFullscreen();
+        showError('');
+
+        prompterView.classList.remove('active');
+        setupView.classList.remove('hidden');
+      }
+
+      function togglePause() {
+        if (!isPrompterActive) return;
+        isPaused = !isPaused;
+        updatePauseUI();
+        if (mode === 'voice') {
+          if (isPaused) {
+            stopSpeechRecognition();
+          } else {
+            startSpeechRecognition();
+          }
+        }
+      }
+
+      function toggleMode() {
+        if (!SpeechRecognitionCtor && mode === 'manual') {
+          showError('Web Speech API is not supported in this browser.');
+          return;
+        }
+        mode = mode === 'voice' ? 'manual' : 'voice';
+        updateModeUI();
+        showError('');
+        if (mode === 'voice') {
+          if (!isPaused) startSpeechRecognition();
+          else setStatus('', 'Paused');
+        } else {
+          stopSpeechRecognition();
+          setStatus(isPaused ? '' : 'manual', isPaused ? 'Paused' : 'Manual Scroll');
+        }
+      }
+
+      function resetToTop() {
+        cursorIndex = 0;
+        lastMatchedTail = '';
+        applyCursorHighlight(true);
+      }
+
+      function setControlsHidden(hidden) {
+        controlsHidden = hidden;
+        bottomControls.classList.toggle('hidden-bar', hidden);
+        showControlsFab.classList.toggle('visible', hidden);
+        hideControlsBtn.textContent = hidden ? 'Show' : 'Hide';
+      }
+
+      /* ================= EVENT LISTENERS ================= */
+      scriptInput.addEventListener('input', () => {
+        try { localStorage.setItem(STORAGE_SCRIPT_KEY, scriptInput.value); } catch (_) {}
+        updateScriptStats();
+      });
+
+      uploadBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          scriptInput.value = String(reader.result || '');
+          try { localStorage.setItem(STORAGE_SCRIPT_KEY, scriptInput.value); } catch (_) {}
+          updateScriptStats();
+        };
+        reader.readAsText(file);
+        fileInput.value = '';
+      });
+
+      sampleBtn.addEventListener('click', () => {
+        scriptInput.value = SAMPLE_SCRIPT;
+        try { localStorage.setItem(STORAGE_SCRIPT_KEY, scriptInput.value); } catch (_) {}
+        updateScriptStats();
+      });
+
+      clearBtn.addEventListener('click', () => {
+        scriptInput.value = '';
+        try { localStorage.setItem(STORAGE_SCRIPT_KEY, ''); } catch (_) {}
+        updateScriptStats();
+        scriptInput.focus();
+      });
+
+      function changeFont(delta) {
+        settings.fontSize = Math.max(24, Math.min(84, settings.fontSize + delta));
+        applySettingsUI();
+        saveSettings();
+      }
+
+      function cycleMargin() {
+        settings.marginIndex = (settings.marginIndex + 1) % MARGIN_MODES.length;
+        applySettingsUI();
+        saveSettings();
+      }
+
+      function toggleMirror() {
+        settings.mirrored = !settings.mirrored;
+        applySettingsUI();
+        saveSettings();
+      }
+
+      setupFontDec.addEventListener('click', () => changeFont(-4));
+      setupFontInc.addEventListener('click', () => changeFont(4));
+      setupMarginBtn.addEventListener('click', cycleMargin);
+      setupMirrorBtn.addEventListener('click', toggleMirror);
+
+      startBtn.addEventListener('click', enterPrompter);
+      exitBtn.addEventListener('click', exitPrompter);
+      pauseBtn.addEventListener('click', togglePause);
+      modeBtn.addEventListener('click', toggleMode);
+      fontDecBtn.addEventListener('click', () => changeFont(-4));
+      fontIncBtn.addEventListener('click', () => changeFont(4));
+      marginBtn.addEventListener('click', cycleMargin);
+      mirrorBtn.addEventListener('click', toggleMirror);
+      resetBtn.addEventListener('click', resetToTop);
+
+      manualSpeedSlider.addEventListener('input', () => {
+        settings.manualSpeed = Number(manualSpeedSlider.value);
+        manualSpeedVal.textContent = settings.manualSpeed + ' px/s';
+        saveSettings();
+      });
+
+      heardToggleBtn.addEventListener('click', () => {
+        showHeard = !showHeard;
+        heardToggleBtn.classList.toggle('active', showHeard);
+        heardBar.classList.toggle('visible', showHeard);
+      });
+
+      hideControlsBtn.addEventListener('click', () => setControlsHidden(!controlsHidden));
+      showControlsFab.addEventListener('click', () => setControlsHidden(false));
+
+      statusPill.addEventListener('click', () => {
+        if (mode === 'voice' && isPrompterActive && !isPaused) {
+          startSpeechRecognition();
+        }
+      });
+
+      // Allow manual touch drag without fighting auto-scroll
+      scrollViewport.addEventListener('touchstart', () => {
+        isUserTouching = true;
+        if (touchResumeTimer) clearTimeout(touchResumeTimer);
+      }, { passive: true });
+
+      scrollViewport.addEventListener('touchend', () => {
+        touchResumeTimer = setTimeout(() => {
+          isUserTouching = false;
+        }, 900);
+      }, { passive: true });
+
+      // Mac keyboard shortcuts
+      document.addEventListener('keydown', (e) => {
+        if (!isPrompterActive) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePause();
+        } else if (e.code === 'Escape') {
+          e.preventDefault();
+          exitPrompter();
+        } else if (e.key === '=' || e.key === '+') {
+          changeFont(4);
+        } else if (e.key === '-' || e.key === '_') {
+          changeFont(-4);
+        }
+      });
+
+      // Re-acquire Wake Lock & mic when returning to foreground
+      document.addEventListener('visibilitychange', () => {
+        if (!isPrompterActive) return;
+        if (document.visibilityState === 'visible') {
+          requestWakeLock();
+          if (mode === 'voice' && !isPaused && !recognition) {
+            startSpeechRecognition();
+          }
+        }
+      });
+
+      loadState();
+    })();
+  </script>
+</body>
+</html>
