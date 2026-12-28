@@ -780,6 +780,7 @@
       let consecutiveErrors = 0;
       let lastTranscriptSignature = '';
       let lastMatchedTail = '';
+      let committedSpokenTokens = [];
 
       let wakeLock = null;
       let rafId = null;
@@ -945,97 +946,139 @@
       }
 
       /**
-       * Smart Lookahead Matcher:
-       * Given a rolling tail of spoken normalized tokens, find the best forward
-       * match inside [cursorIndex, cursorIndex + 20].
+       * Ordered nearby matcher.
+       * Follows the next words in script order. A later similar or repeated word
+       * must not pull the cursor forward past the words in between.
        * Returns new cursor index (the NEXT word to read) or -1 if no confident match.
        */
+      function isSpeakable(idx) {
+        return idx >= 0 && idx < words.length && !!(words[idx] && words[idx].norm);
+      }
+
+      function nextSpeakable(idx) {
+        let i = idx;
+        while (i < words.length && !isSpeakable(i)) i++;
+        return i;
+      }
+
+      function advancePast(idx) {
+        return Math.min(words.length, nextSpeakable(idx));
+      }
+
+      function previousSpeakable(idx) {
+        let i = idx - 1;
+        while (i >= 0 && !isSpeakable(i)) i--;
+        return i;
+      }
+
+      function newlySpokenTokens(tokens) {
+        let i = 0;
+        while (
+          i < committedSpokenTokens.length &&
+          i < tokens.length &&
+          committedSpokenTokens[i] === tokens[i]
+        ) i++;
+        if (i === committedSpokenTokens.length) return tokens.slice(i);
+        if (!committedSpokenTokens.length) return tokens.slice();
+
+        // The page joins the previous speech result with the latest one, and that
+        // join can shift. Only treat words near the end as newly spoken.
+        for (let trim = 0; trim <= 4; trim++) {
+          const endCommitted = committedSpokenTokens.length - trim;
+          if (endCommitted < 3) break;
+          const len = Math.min(40, endCommitted);
+          const suffix = committedSpokenTokens.slice(endCommitted - len, endCommitted);
+          for (let start = tokens.length - len; start >= 0; start--) {
+            let ok = true;
+            for (let k = 0; k < len; k++) {
+              if (tokens[start + k] !== suffix[k]) { ok = false; break; }
+            }
+            if (!ok) continue;
+            const after = start + len;
+            if (tokens.length - after <= trim + 6) return tokens.slice(after);
+            break;
+          }
+        }
+        return [];
+      }
+
       function findBestCursorAdvance(spokenTokens) {
         if (!spokenTokens.length || cursorIndex >= words.length) return -1;
 
-        const tail = spokenTokens.slice(-8);
-        const maxLookahead = Math.min(words.length - 1, cursorIndex + 36);
+        const fresh = newlySpokenTokens(spokenTokens);
+        if (!fresh.length) return -1;
 
-        // 1) Try Trigram match (last 3 spoken words) across full 20-word window
-        if (tail.length >= 3) {
-          const t0 = tail[tail.length - 3];
-          const t1 = tail[tail.length - 2];
-          const t2 = tail[tail.length - 1];
-          let bestIdx = -1;
-          let bestScore = 0;
+        let si = nextSpeakable(cursorIndex);
+        if (si >= words.length) return -1;
+        const start = si;
+        const prevScript = previousSpeakable(start);
+        let ti = 0;
+        let matched = 0;
+        let scriptSkips = 0;
+        let spokenSkips = 0;
+        let lastMatchedScript = start - 1;
 
-          for (let i = cursorIndex; i <= maxLookahead - 2; i++) {
-            const s0 = tokenSimilarity(t0, words[i]);
-            if (s0 < 0.75) continue;
-            // Allow exact adjacent or 1 skipped word between tokens
-            for (let g1 = 1; g1 <= 2 && i + g1 <= maxLookahead - 1; g1++) {
-              const s1 = tokenSimilarity(t1, words[i + g1]);
-              if (s1 < 0.75) continue;
-              for (let g2 = 1; g2 <= 2 && i + g1 + g2 <= maxLookahead; g2++) {
-                const endIdx = i + g1 + g2;
-                const s2 = tokenSimilarity(t2, words[endIdx]);
-                if (s2 < 0.75) continue;
-                const distPenalty = (i - cursorIndex) * 0.006;
-                const score = (s0 + s1 + s2) / 3 - distPenalty;
-                if (score > bestScore) {
-                  bestScore = score;
-                  bestIdx = endIdx + 1;
-                }
-              }
+        while (ti < fresh.length && si < words.length) {
+          si = nextSpeakable(si);
+          if (si >= words.length) break;
+          const spoken = fresh[ti];
+          const need = matched === 0 && si === start ? 0.80 : 0.94;
+          if (tokenSimilarity(spoken, words[si]) >= need) {
+            matched++;
+            lastMatchedScript = si;
+            si++;
+            ti++;
+            continue;
+          }
+
+          // Recognition repeated the word we just passed. Ignore that repeat.
+          if (
+            prevScript >= 0 &&
+            matched === 0 &&
+            tokenSimilarity(spoken, words[prevScript]) >= 0.94 &&
+            tokenSimilarity(spoken, words[si]) < 0.80
+          ) {
+            ti++;
+            spokenSkips++;
+            if (spokenSkips > 2) break;
+            continue;
+          }
+
+          // A dropped script word or two, only when this newly spoken word is exact
+          // and is not just a repeat of the word we already passed.
+          const repeatsConsumed = prevScript >= 0 && tokenSimilarity(spoken, words[prevScript]) >= 0.94;
+          if (!repeatsConsumed && scriptSkips < 2) {
+            let probe = si;
+            let skipped = 0;
+            let found = -1;
+            while (skipped < 2) {
+              probe = nextSpeakable(probe + 1);
+              if (probe >= words.length) break;
+              skipped++;
+              if (tokenSimilarity(spoken, words[probe]) >= 0.94) { found = probe; break; }
+            }
+            if (found >= 0) {
+              scriptSkips += skipped;
+              si = found;
+              continue;
             }
           }
-          if (bestIdx > cursorIndex && bestScore >= 0.72) {
-            return Math.min(words.length, bestIdx);
+
+          // Extra spoken word that is not in the script here.
+          if (spokenSkips < 2 && ti + 1 < fresh.length) {
+            spokenSkips++;
+            ti++;
+            continue;
           }
+          break;
         }
 
-        // 2) Try Bigram match (last 2 spoken words) across up to 16 words ahead
-        if (tail.length >= 2) {
-          const t0 = tail[tail.length - 2];
-          const t1 = tail[tail.length - 1];
-          const bigramLimit = Math.min(words.length - 1, cursorIndex + 22);
-          let bestIdx = -1;
-          let bestScore = 0;
+        if (matched === 0) return -1;
+        return advancePast(lastMatchedScript + 1);
+      }
 
-          for (let i = cursorIndex; i <= bigramLimit - 1; i++) {
-            const s0 = tokenSimilarity(t0, words[i]);
-            if (s0 < 0.78) continue;
-            for (let g1 = 1; g1 <= 2 && i + g1 <= bigramLimit; g1++) {
-              const endIdx = i + g1;
-              const s1 = tokenSimilarity(t1, words[endIdx]);
-              if (s1 < 0.78) continue;
-              // Require at least one non-stopword for jumps > 4 words
-              if (endIdx - cursorIndex > 4 && STOP_WORDS.has(t0) && STOP_WORDS.has(t1)) {
-                continue;
-              }
-              const distPenalty = (i - cursorIndex) * 0.012;
-              const score = (s0 + s1) / 2 - distPenalty;
-              if (score > bestScore) {
-                bestScore = score;
-                bestIdx = endIdx + 1;
-              }
-            }
-          }
-          if (bestIdx > cursorIndex && bestScore >= 0.75) {
-            return Math.min(words.length, bestIdx);
-          }
-        }
-
-        // 3) Tight Single-Word match (only within next 4 words, prevents wild jumps)
-        const lastToken = tail[tail.length - 1];
-        const singleLimit = Math.min(words.length - 1, cursorIndex + 4);
-        for (let i = cursorIndex; i <= singleLimit; i++) {
-          const sim = tokenSimilarity(lastToken, words[i]);
-          const offset = i - cursorIndex;
-          if (offset <= 1 && sim >= 0.80) {
-            return Math.min(words.length, i + 1);
-          }
-          if (offset > 1 && sim >= 0.85 && lastToken.length >= 4 && !STOP_WORDS.has(lastToken)) {
-            return Math.min(words.length, i + 1);
-          }
-        }
-
-        return -1;
+      function commitSpokenTokens(tokens) {
+        committedSpokenTokens = tokens.slice();
       }
 
       /* ================= SCRIPT RENDERING & CURSOR ================= */
@@ -1111,6 +1154,7 @@
         baselineLatestTranscript = lastSeenLatestTranscript;
         baselineLatestFinal = lastSeenLatestFinal;
         lastMatchedTail = '';
+        committedSpokenTokens = [];
         lastTranscriptSignature = '';
       }
 
@@ -1421,12 +1465,13 @@
 
           if (epochAtEvent !== rewindEpoch) return;
 
+          const primaryTokens = (prevText + ' ' + primaryLatest).trim().split(/\s+/).map(normalizeToken).filter(Boolean);
           if (chosenNext > cursorIndex) {
             cursorIndex = chosenNext;
-            const primaryTokens = (prevText + ' ' + primaryLatest).trim().split(/\s+/).map(normalizeToken).filter(Boolean);
             lastMatchedTail = primaryTokens.slice(-3).join(' ');
             applyCursorHighlight(false);
           }
+          if (primaryTokens.length) commitSpokenTokens(primaryTokens);
         };
 
         rec.onerror = (event) => {
@@ -1607,6 +1652,7 @@
         isPaused = false;
         lastTranscriptSignature = '';
         lastMatchedTail = '';
+        committedSpokenTokens = [];
         staleGuardActive = false;
         lastSeenResultCount = 0;
         lastSeenLatestTranscript = '';
