@@ -604,6 +604,151 @@
       gap: 6px;
     }
 
+
+    /* ================= SAVED SCRIPTS (setup only) ================= */
+    .saved-scripts {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .saved-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .saved-row label {
+      flex: 0 0 52px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    #script-name-input,
+    #saved-script-select {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 16px;
+      font-family: inherit;
+      outline: none;
+      min-height: 42px;
+    }
+
+    #script-name-input:focus,
+    #saved-script-select:focus {
+      border-color: #475569;
+    }
+
+    #script-name-input::placeholder {
+      color: #64748B;
+    }
+
+    #saved-script-select {
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%2394A3B8' d='M1.1 1.2 6 6.1l4.9-4.9 1.1 1.1L6 8.3 0 2.3z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 32px;
+    }
+
+    #save-script-btn,
+    #remove-script-btn,
+    #remove-confirm-yes,
+    #remove-confirm-no {
+      flex: 0 0 auto;
+      min-height: 42px;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    #save-script-btn {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86EFAC;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    #remove-script-btn,
+    #remove-confirm-yes {
+      background: rgba(227, 25, 55, 0.14);
+      color: #FF8A9A;
+      border: 1px solid rgba(227, 25, 55, 0.45);
+    }
+
+    #remove-script-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    #remove-confirm-no {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    #saved-script-status {
+      min-height: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-left: 60px;
+    }
+
+    #saved-script-status.ok { color: #86EFAC; }
+    #saved-script-status.warn { color: #FBBF24; }
+
+    #remove-confirm {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: rgba(227, 25, 55, 0.08);
+      border: 1px solid rgba(227, 25, 55, 0.35);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    #remove-confirm.open {
+      display: flex;
+    }
+
+    #remove-confirm-text {
+      flex: 1 1 160px;
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    @media (max-width: 480px) {
+      .saved-row label {
+        flex-basis: 46px;
+        font-size: 12px;
+      }
+      #saved-script-status {
+        padding-left: 0;
+      }
+      #save-script-btn,
+      #remove-script-btn {
+        padding: 8px 12px;
+      }
+    }
+
     @media (max-width: 480px) {
       .ctrl-btn {
         padding: 7px 8px;
@@ -643,6 +788,27 @@
         <button type="button" id="clear-btn" class="btn-secondary">Clear</button>
       </div>
       <div id="script-stats" class="stats-pill">0 words · 0:00</div>
+    </div>
+
+    <div class="saved-scripts" id="saved-scripts-panel">
+      <div class="saved-row">
+        <label for="script-name-input">Name</label>
+        <input type="text" id="script-name-input" maxlength="80" autocomplete="off" autocapitalize="sentences" placeholder="Name this script">
+        <button type="button" id="save-script-btn">Save</button>
+      </div>
+      <div class="saved-row">
+        <label for="saved-script-select">Saved</label>
+        <select id="saved-script-select" aria-label="Saved scripts">
+          <option value="">Choose a saved script</option>
+        </select>
+        <button type="button" id="remove-script-btn" disabled>Remove</button>
+      </div>
+      <div id="remove-confirm" role="alertdialog" aria-labelledby="remove-confirm-text">
+        <span id="remove-confirm-text"></span>
+        <button type="button" id="remove-confirm-yes">Remove</button>
+        <button type="button" id="remove-confirm-no">Cancel</button>
+      </div>
+      <div id="saved-script-status" aria-live="polite"></div>
     </div>
 
     <div class="editor-wrap">
@@ -729,6 +895,8 @@
       /* ================= CONSTANTS & STORAGE ================= */
       const STORAGE_SCRIPT_KEY = 'tg_teleprompter_script_v1';
       const STORAGE_SETTINGS_KEY = 'tg_teleprompter_settings_v1';
+      const STORAGE_SAVED_SCRIPTS_KEY = 'tg_teleprompter_saved_scripts_v1';
+      const STORAGE_SELECTED_SCRIPT_KEY = 'tg_teleprompter_selected_script_v1';
       const MARGIN_MODES = [
         { label: 'Narrow', maxWidth: '540px' },
         { label: 'Medium', maxWidth: '720px' },
@@ -815,6 +983,16 @@
       const fileInput = document.getElementById('file-input');
       const sampleBtn = document.getElementById('sample-btn');
       const clearBtn = document.getElementById('clear-btn');
+
+      const scriptNameInput = document.getElementById('script-name-input');
+      const saveScriptBtn = document.getElementById('save-script-btn');
+      const savedScriptSelect = document.getElementById('saved-script-select');
+      const removeScriptBtn = document.getElementById('remove-script-btn');
+      const removeConfirm = document.getElementById('remove-confirm');
+      const removeConfirmText = document.getElementById('remove-confirm-text');
+      const removeConfirmYes = document.getElementById('remove-confirm-yes');
+      const removeConfirmNo = document.getElementById('remove-confirm-no');
+      const savedScriptStatus = document.getElementById('saved-script-status');
       const startBtn = document.getElementById('start-btn');
 
       const setupFontDec = document.getElementById('setup-font-dec');
@@ -1557,6 +1735,231 @@
       }
 
       /* ================= SETTINGS & UI SYNC ================= */
+
+      /* ================= SAVED NAMED SCRIPTS ================= */
+      let savedScripts = [];
+      let selectedScriptId = '';
+      let pendingRemoveId = '';
+
+      function normalizeScriptName(name) {
+        return String(name || '').replace(/\s+/g, ' ').trim();
+      }
+
+      function scriptNameKey(name) {
+        return normalizeScriptName(name).toLowerCase();
+      }
+
+      function setSavedStatus(message, kind) {
+        savedScriptStatus.textContent = message || '';
+        savedScriptStatus.classList.toggle('ok', kind === 'ok');
+        savedScriptStatus.classList.toggle('warn', kind === 'warn');
+      }
+
+      function readSavedScripts() {
+        try {
+          const raw = localStorage.getItem(STORAGE_SAVED_SCRIPTS_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          const out = [];
+          const seen = new Set();
+          for (const item of parsed) {
+            if (!item || typeof item !== 'object') continue;
+            const name = normalizeScriptName(item.name);
+            const text = typeof item.text === 'string' ? item.text : '';
+            const id = typeof item.id === 'string' && item.id ? item.id : '';
+            if (!name || !id || seen.has(id)) continue;
+            seen.add(id);
+            out.push({ id, name, text });
+          }
+          return out;
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function writeSavedScripts() {
+        try {
+          localStorage.setItem(STORAGE_SAVED_SCRIPTS_KEY, JSON.stringify(savedScripts));
+          if (selectedScriptId) localStorage.setItem(STORAGE_SELECTED_SCRIPT_KEY, selectedScriptId);
+          else localStorage.removeItem(STORAGE_SELECTED_SCRIPT_KEY);
+          return true;
+        } catch (_) {
+          setSavedStatus('Could not save. This browser storage may be full.', 'warn');
+          return false;
+        }
+      }
+
+      function findSavedById(id) {
+        return savedScripts.find((s) => s.id === id) || null;
+      }
+
+      function findSavedByName(name) {
+        const key = scriptNameKey(name);
+        if (!key) return null;
+        return savedScripts.find((s) => scriptNameKey(s.name) === key) || null;
+      }
+
+      function newScriptId() {
+        if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      }
+
+      function renderSavedScriptSelect() {
+        const previous = selectedScriptId;
+        savedScriptSelect.innerHTML = '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = savedScripts.length ? 'Choose a saved script' : 'No saved scripts yet';
+        savedScriptSelect.appendChild(placeholder);
+
+        const ordered = savedScripts.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+        for (const item of ordered) {
+          const opt = document.createElement('option');
+          opt.value = item.id;
+          opt.textContent = item.name;
+          savedScriptSelect.appendChild(opt);
+        }
+
+        if (previous && findSavedById(previous)) {
+          savedScriptSelect.value = previous;
+          selectedScriptId = previous;
+        } else {
+          savedScriptSelect.value = '';
+          selectedScriptId = '';
+        }
+        removeScriptBtn.disabled = !selectedScriptId;
+      }
+
+      function hideRemoveConfirm() {
+        pendingRemoveId = '';
+        removeConfirm.classList.remove('open');
+        removeConfirmText.textContent = '';
+      }
+
+      function persistCurrentDraft() {
+        try { localStorage.setItem(STORAGE_SCRIPT_KEY, scriptInput.value); } catch (_) {}
+      }
+
+      function saveNamedScript() {
+        hideRemoveConfirm();
+        const text = scriptInput.value;
+        if (!text.trim()) {
+          setSavedStatus('Paste or load a script before saving.', 'warn');
+          scriptInput.focus();
+          return;
+        }
+        let name = normalizeScriptName(scriptNameInput.value);
+        if (!name && selectedScriptId) {
+          const current = findSavedById(selectedScriptId);
+          if (current) name = current.name;
+        }
+        if (!name) {
+          setSavedStatus('Type a name for this script, then tap Save.', 'warn');
+          scriptNameInput.focus();
+          return;
+        }
+        scriptNameInput.value = name;
+
+        const existing = findSavedByName(name);
+        if (existing) {
+          existing.name = name;
+          existing.text = text;
+          selectedScriptId = existing.id;
+          if (!writeSavedScripts()) return;
+          renderSavedScriptSelect();
+          setSavedStatus('Updated “' + name + '”.', 'ok');
+          return;
+        }
+
+        const created = { id: newScriptId(), name, text };
+        savedScripts.push(created);
+        selectedScriptId = created.id;
+        if (!writeSavedScripts()) {
+          savedScripts = savedScripts.filter((s) => s.id !== created.id);
+          selectedScriptId = '';
+          renderSavedScriptSelect();
+          return;
+        }
+        renderSavedScriptSelect();
+        setSavedStatus('Saved “' + name + '”.', 'ok');
+      }
+
+      function loadSavedScript(id) {
+        hideRemoveConfirm();
+        if (!id) {
+          selectedScriptId = '';
+          removeScriptBtn.disabled = true;
+          try { localStorage.removeItem(STORAGE_SELECTED_SCRIPT_KEY); } catch (_) {}
+          return;
+        }
+        const item = findSavedById(id);
+        if (!item) {
+          selectedScriptId = '';
+          renderSavedScriptSelect();
+          setSavedStatus('That saved script is no longer available.', 'warn');
+          return;
+        }
+        selectedScriptId = item.id;
+        scriptInput.value = item.text;
+        scriptNameInput.value = item.name;
+        persistCurrentDraft();
+        updateScriptStats();
+        removeScriptBtn.disabled = false;
+        try { localStorage.setItem(STORAGE_SELECTED_SCRIPT_KEY, selectedScriptId); } catch (_) {}
+        setSavedStatus('Loaded “' + item.name + '”.', 'ok');
+      }
+
+      function askRemoveSavedScript() {
+        const item = findSavedById(selectedScriptId || savedScriptSelect.value);
+        if (!item) {
+          setSavedStatus('Choose a saved script to remove.', 'warn');
+          return;
+        }
+        pendingRemoveId = item.id;
+        removeConfirmText.textContent = 'Remove “' + item.name + '” from saved scripts? The text in the editor stays.';
+        removeConfirm.classList.add('open');
+      }
+
+      function confirmRemoveSavedScript() {
+        const item = findSavedById(pendingRemoveId);
+        hideRemoveConfirm();
+        if (!item) {
+          renderSavedScriptSelect();
+          return;
+        }
+        const removedName = item.name;
+        const wasSelected = selectedScriptId === item.id;
+        savedScripts = savedScripts.filter((s) => s.id !== item.id);
+        if (wasSelected) {
+          selectedScriptId = '';
+          if (scriptNameKey(scriptNameInput.value) === scriptNameKey(removedName)) {
+            scriptNameInput.value = '';
+          }
+        }
+        if (!writeSavedScripts()) {
+          savedScripts.push(item);
+          if (wasSelected) selectedScriptId = item.id;
+          renderSavedScriptSelect();
+          return;
+        }
+        renderSavedScriptSelect();
+        setSavedStatus('Removed “' + removedName + '”.', 'ok');
+      }
+
+      function initSavedScripts() {
+        savedScripts = readSavedScripts();
+        try {
+          selectedScriptId = localStorage.getItem(STORAGE_SELECTED_SCRIPT_KEY) || '';
+        } catch (_) {
+          selectedScriptId = '';
+        }
+        if (selectedScriptId && !findSavedById(selectedScriptId)) selectedScriptId = '';
+        renderSavedScriptSelect();
+        const selected = findSavedById(selectedScriptId);
+        if (selected) scriptNameInput.value = selected.name;
+      }
+
       function loadState() {
         try {
           const savedScript = localStorage.getItem(STORAGE_SCRIPT_KEY);
@@ -1574,6 +1977,7 @@
         }
         applySettingsUI();
         updateScriptStats();
+        initSavedScripts();
       }
 
       function saveSettings() {
@@ -1738,6 +2142,24 @@
       }
 
       /* ================= EVENT LISTENERS ================= */
+
+      saveScriptBtn.addEventListener('click', saveNamedScript);
+      scriptNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveNamedScript();
+        }
+      });
+      savedScriptSelect.addEventListener('change', () => {
+        loadSavedScript(savedScriptSelect.value);
+      });
+      removeScriptBtn.addEventListener('click', askRemoveSavedScript);
+      removeConfirmYes.addEventListener('click', confirmRemoveSavedScript);
+      removeConfirmNo.addEventListener('click', () => {
+        hideRemoveConfirm();
+        setSavedStatus('Remove canceled.', '');
+      });
+
       scriptInput.addEventListener('input', () => {
         try { localStorage.setItem(STORAGE_SCRIPT_KEY, scriptInput.value); } catch (_) {}
         updateScriptStats();
@@ -1752,6 +2174,10 @@
           scriptInput.value = String(reader.result || '');
           try { localStorage.setItem(STORAGE_SCRIPT_KEY, scriptInput.value); } catch (_) {}
           updateScriptStats();
+          if (!normalizeScriptName(scriptNameInput.value)) {
+            const base = String(file.name || '').replace(/\.[^.]+$/, '');
+            if (base) scriptNameInput.value = normalizeScriptName(base);
+          }
         };
         reader.readAsText(file);
         fileInput.value = '';
